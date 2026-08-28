@@ -1,9 +1,25 @@
 {
-  "appId": "vn.sotay.banhang",
+  "appId": "com.taphoa.sotaybanhang",
   "appName": "Sổ tay bán hàng",
   "webDir": "dist",
-  "android": { "allowMixedContent": false },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
   "plugins": {
-    "CapacitorHttp": { "enabled": false }
+    "Camera": {
+      "presentationStyle": "fullscreen"
+    },
+    "BarcodeScanner": {
+      "cameraDirection": "back"
+    },
+    "Permissions": {
+      "camera": "required",
+      "flashlight": "optional"
+    }
+  },
+  "server": {
+    "androidScheme": "https"
   }
 }
