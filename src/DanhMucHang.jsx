@@ -1,123 +1,67 @@
-// src/DanhMucHang.jsx
-// Duyệt và tìm kiếm danh mục hàng hóa (catalog.tsv.gz — 150k mã vạch)
-// Bấm chọn mặt hàng để thêm vào giỏ hoặc xem giá
+// src/DanhMucHang.jsx — Duyệt/tìm danh mục hàng hóa
+// Dùng Catalog từ util.js gốc (đã có sẵn, không cần load lại nếu đã load)
+import { useState, useEffect, useRef } from 'react';
+import { norm } from './lib/util.js';
+import { gunzipSync, strFromU8 } from 'fflate';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-
-/**
- * Tải và parse catalog.tsv.gz
- * Format mỗi dòng: barcode\tsku\tname\tprice
- */
-async function loadCatalog() {
-  const cached = sessionStorage.getItem('catalog_rows');
-  if (cached) return JSON.parse(cached);
-
-  const res = await fetch('/catalog.tsv.gz');
-  if (!res.ok) throw new Error('Không tải được catalog');
-
-  const buf = await res.arrayBuffer();
-  const ds  = new DecompressionStream('gzip');
-  const writer = ds.writable.getWriter();
-  writer.write(new Uint8Array(buf));
-  writer.close();
-
-  const out = await new Response(ds.readable).text();
-  const rows = out.trim().split('\n').map(line => {
-    const [barcode, sku, name, price] = line.split('\t');
-    return { barcode, sku, name: name || '', price: price ? Number(price) : 0 };
-  });
-  sessionStorage.setItem('catalog_rows', JSON.stringify(rows));
-  return rows;
-}
-
-/** Tìm kiếm: bỏ dấu, tìm tên hoặc barcode */
-function normalize(s) {
-  return (s || '').toLowerCase()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd');
-}
-
-export default function DanhMucHang({ onSelect, onClose }) {
-  const [allRows, setAllRows]   = useState([]);
-  const [results, setResults]   = useState([]);
-  const [query, setQuery]       = useState('');
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState('');
+export default function DanhMucHang({ catalog, onSelect, onClose }) {
+  // catalog: instance Catalog đã load sẵn từ App (truyền qua props)
+  // Nếu chưa có thì tự load
+  const [rows, setRows]   = useState([]);
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
 
-  // Load catalog một lần
   useEffect(() => {
-    loadCatalog()
-      .then(rows => { setAllRows(rows); setResults(rows.slice(0, 100)); })
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false));
-    setTimeout(() => inputRef.current?.focus(), 200);
+    setTimeout(() => inputRef.current?.focus(), 150);
   }, []);
 
-  // Tìm kiếm debounce
-  const search = useCallback((q) => {
-    if (!q.trim()) { setResults(allRows.slice(0, 100)); return; }
-    const nq = normalize(q);
-    const found = allRows.filter(r =>
-      normalize(r.name).includes(nq) || r.barcode?.includes(q)
-    ).slice(0, 200);
-    setResults(found);
-  }, [allRows]);
-
   useEffect(() => {
-    const t = setTimeout(() => search(query), 200);
-    return () => clearTimeout(t);
-  }, [query, search]);
+    if (!query.trim()) {
+      if (catalog) {
+        // Hiện 100 dòng đầu từ catalog
+        const preview = [];
+        for (let i = 0; i < Math.min(100, catalog.count); i++) {
+          preview.push(catalog.constructor.parse(catalog.lineAt(i)));
+        }
+        setRows(preview);
+      }
+      return;
+    }
+    if (catalog) {
+      const found = catalog.search(query, 200);
+      setRows(found);
+    }
+  }, [query, catalog]);
 
   return (
-    <div style={styles.overlay}>
-      <div style={styles.card}>
-        {/* Header */}
-        <div style={styles.header}>
-          <span style={{ fontSize: 17, fontWeight: 700 }}>📦 Danh mục hàng hóa</span>
-          <button onClick={onClose} style={styles.closeBtn}>✕</button>
+    <div style={S.ov}>
+      <div style={S.card}>
+        <div style={S.hdr}>
+          <span style={{fontSize:17,fontWeight:700}}>📦 Danh mục hàng hóa</span>
+          <button onClick={onClose} style={{background:'none',border:'none',fontSize:20,cursor:'pointer',color:'#888'}}>✕</button>
         </div>
-
-        {/* Search */}
-        <input
-          ref={inputRef}
+        <input ref={inputRef} style={S.inp}
           placeholder="🔍 Tên hàng hoặc mã vạch..."
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          style={styles.input}
-        />
-
-        {loading && <p style={styles.center}>Đang tải danh mục…</p>}
-        {error   && <p style={{ ...styles.center, color:'red' }}>{error}</p>}
-        {!loading && !error && (
-          <div style={{ fontSize:12, color:'#999', marginBottom:6 }}>
-            {results.length < allRows.length
-              ? `${results.length.toLocaleString('vi')} kết quả`
-              : `Hiển thị 100 / ${allRows.length.toLocaleString('vi')} mã`}
+          value={query} onChange={e => setQuery(e.target.value)} />
+        {catalog && (
+          <div style={{fontSize:12,color:'#999',marginBottom:6}}>
+            {query.trim() ? `${rows.length} kết quả` : `Hiện 100 / ${catalog.count?.toLocaleString('vi') || '?'} mã`}
           </div>
         )}
-
-        {/* Kết quả */}
-        <div style={styles.list}>
-          {results.map((r, i) => (
-            <div key={r.barcode || i} style={styles.row}
-              onClick={() => onSelect && onSelect(r)}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 500 }}>{r.name || '(chưa có tên)'}</div>
-                <div style={{ fontSize: 12, color:'#999' }}>
-                  📊 {r.barcode || '—'}
-                  {r.sku ? `  |  SKU: ${r.sku}` : ''}
-                </div>
+        {!catalog && <p style={{textAlign:'center',color:'#e74c3c'}}>Danh mục chưa được tải. Vào Cài đặt → Danh mục → Mở lại.</p>}
+        <div style={{overflowY:'auto',maxHeight:'60vh'}}>
+          {rows.map((r, i) => (
+            <div key={r.code||i} style={S.row} onClick={() => onSelect && onSelect(r)}>
+              <div style={{flex:1}}>
+                <div style={{fontWeight:500}}>{r.name||'(chưa có tên)'}</div>
+                <div style={{fontSize:12,color:'#999'}}>📊 {r.code||'—'}</div>
               </div>
-              {r.price > 0 && (
-                <div style={styles.price}>
-                  {r.price.toLocaleString('vi')}đ
-                </div>
-              )}
+              {r.price > 0 && <div style={S.price}>{r.price.toLocaleString('vi')}đ</div>}
             </div>
           ))}
-          {!loading && !results.length && (
-            <p style={styles.center}>Không tìm thấy mặt hàng nào</p>
+          {catalog && !rows.length && query.trim() && (
+            <p style={{textAlign:'center',color:'#aaa',padding:20}}>Không tìm thấy</p>
           )}
         </div>
       </div>
@@ -125,19 +69,11 @@ export default function DanhMucHang({ onSelect, onClose }) {
   );
 }
 
-const styles = {
-  overlay: { position:'fixed', inset:0, background:'rgba(0,0,0,.45)', zIndex:1000,
-    display:'flex', alignItems:'center', justifyContent:'center', padding:12 },
-  card: { background:'#fff', borderRadius:16, width:'100%', maxWidth:480,
-    maxHeight:'92vh', display:'flex', flexDirection:'column', padding:16,
-    boxSizing:'border-box', boxShadow:'0 8px 32px rgba(0,0,0,.2)' },
-  header: { display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 },
-  closeBtn: { background:'none', border:'none', fontSize:20, cursor:'pointer', color:'#888' },
-  input: { width:'100%', padding:'10px 12px', border:'1px solid #ddd', borderRadius:8,
-    marginBottom:8, fontSize:15, boxSizing:'border-box' },
-  list: { overflowY:'auto', flex:1 },
-  row: { display:'flex', alignItems:'center', gap:10, padding:'9px 6px',
-    borderBottom:'1px solid #f0f0f0', cursor:'pointer', borderRadius:8 },
-  price: { fontWeight:700, color:'#e67e22', whiteSpace:'nowrap', fontSize:14 },
-  center: { textAlign:'center', color:'#888', padding:20 },
+const S = {
+  ov: {position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:200,display:'flex',alignItems:'center',justifyContent:'center',padding:12},
+  card: {background:'#fff',borderRadius:16,width:'100%',maxWidth:480,maxHeight:'92vh',display:'flex',flexDirection:'column',padding:16,boxSizing:'border-box'},
+  hdr: {display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10},
+  inp: {width:'100%',padding:'10px 12px',border:'1px solid #ddd',borderRadius:8,marginBottom:8,fontSize:15,boxSizing:'border-box'},
+  row: {display:'flex',alignItems:'center',gap:10,padding:'9px 6px',borderBottom:'1px solid #f0f0f0',cursor:'pointer'},
+  price: {fontWeight:700,color:'#e67e22',whiteSpace:'nowrap',fontSize:14},
 };

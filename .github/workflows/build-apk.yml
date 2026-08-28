@@ -8,20 +8,14 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
-      # ---------- Tạo file .env từ GitHub Secrets ----------
-      - name: Tạo .env
+      - name: Tạo .env từ Secrets
         run: |
-          cat > .env << 'EOF'
-          VITE_SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
-          VITE_GEMINI_PROXY_URL=${{ secrets.GEMINI_PROXY_URL }}
-          EOF
+          echo "VITE_SUPABASE_URL=${{ secrets.SUPABASE_URL }}" >> .env
+          echo "VITE_SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}" >> .env
 
-      # ---------- Node + npm ----------
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -29,33 +23,26 @@ jobs:
 
       - run: npm ci
 
-      # ---------- Build web ----------
       - name: Vite build
         run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          VITE_GEMINI_PROXY_URL: ${{ secrets.GEMINI_PROXY_URL }}
 
-      # ---------- Capacitor sync ----------
       - name: Capacitor sync
         run: npx cap sync android
 
-      # ---------- Java ----------
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      # ---------- Android SDK ----------
       - uses: android-actions/setup-android@v3
 
-      # ---------- Build APK ----------
-      - name: Build APK debug
+      - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
-      # ---------- Upload artifact ----------
       - uses: actions/upload-artifact@v4
         with:
           name: SoTayBanHang-APK
