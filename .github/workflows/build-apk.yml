@@ -29,15 +29,18 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
 
-      - name: Capacitor sync
-        run: npx cap sync android
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
       - uses: android-actions/setup-android@v3
+
+      - name: Thêm Android platform
+        run: npx cap add android
+
+      - name: Capacitor sync
+        run: npx cap sync android
 
       - name: Build APK
         working-directory: android
