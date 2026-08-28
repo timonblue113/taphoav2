@@ -1,0 +1,2 @@
+SUPABASE_URL=https://mwfewtxihccqphuebvln.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_e14eLiZvHOlrD3vHkDLnNQ_ItJi6TbS
